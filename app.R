@@ -28,6 +28,10 @@ tbl_render <- function(expr, digits = 2, page = 10) {
 read_demo <- function(f) read.csv(file.path("data", f), stringsAsFactors = FALSE,
                                   check.names = FALSE)
 
+# Pass boundary on an integer-score histogram: pass if score >= cut, so the
+# line sits half a point below the lowest passing integer score.
+pass_line <- function(cut) ceiling(cut - 1e-9) - 0.5
+
 fmt <- function(x, d = 2) ifelse(is.na(x), "–", formatC(x, format = "f", digits = d))
 
 # ---- UI ---------------------------------------------------------------------
@@ -169,7 +173,7 @@ body <- dashboardBody(
           tabPanel("Panelists",
             p("z: distance of the panelist's cut from the panel mean in SDs.",
               "r_panel: correlation of the panelist's ratings with the rest of the panel.",
-              "r_easiness: correlation with item easiness from IRT b-parameters (intrajudge consistency; van der Linden, 1982).",
+              "r_easiness: correlation with item easiness from IRT b-parameters, a simple consistency check inspired by van der Linden (1982).",
               "Flags (|z| > 2 or r_panel < .50) are prompts for discussion, not grounds for automatic removal."),
             tbl_output("rater_tbl")
           ),
@@ -196,12 +200,14 @@ body <- dashboardBody(
       fluidRow(
         box(width = 4, title = "Settings", status = "primary", solidHeader = TRUE,
           sliderInput("rp", "Response probability (RP)", 0.5, 0.8, 0.67, 0.01),
-          helpText("RP67 is the most common choice (Huynh, 2006). Changing RP changes the booklet order and the cut."),
+          helpText("RP67 is the most common choice. Changing RP changes the booklet order and the cut."),
+          checkboxInput("rp_huynh", "Adjust RP for guessing: (2 + c) / 3 per item (Huynh, 2006)", FALSE),
           textInput("bookmarks", "Panelists' bookmark pages (comma-separated)", "18, 19, 20, 17, 21, 19, 18, 20"),
-          helpText("Each page is the LAST item the borderline candidate would answer correctly with probability RP."),
+          helpText("Enter the LAST page the borderline candidate masters (answers correctly with probability RP).",
+                   "If panelists were told to bookmark the first page NOT mastered, subtract 1 from each page."),
           radioButtons("bm_rule", "Panelist cut location",
-                       c("RP location of the bookmarked page" = "page",
-                         "Midpoint to the next page" = "midpoint")),
+                       c("RP location of the last mastered page (standard)" = "page",
+                         "Midpoint to the next page (alternative)" = "midpoint")),
           uiOutput("bm_text")
         ),
         box(width = 8, title = "Ordered item booklet", status = "primary", solidHeader = TRUE,
@@ -288,6 +294,7 @@ body <- dashboardBody(
           p("Lewis, D. M., Mitzel, H. C., & Green, D. R. (1996, June). ", em("Standard setting: A bookmark approach."), " Symposium presented at the CCSSO National Conference on Large-Scale Assessment, Phoenix, AZ."),
           p("Livingston, S. A., & Zieky, M. J. (1982). ", em("Passing scores: A manual for setting standards of performance on educational and occupational tests."), " Educational Testing Service."),
           p("Lord, F. M. (1980). ", em("Applications of item response theory to practical testing problems."), " Erlbaum."),
+          p("Mitzel, H. C., Lewis, D. M., Patz, R. J., & Green, D. R. (2001). The Bookmark procedure: Psychological perspectives. In G. J. Cizek (Ed.), ", em("Setting performance standards: Concepts, methods, and perspectives"), " (pp. 249–281). Erlbaum."),
           p("Shrout, P. E., & Fleiss, J. L. (1979). Intraclass correlations: Uses in assessing rater reliability. ", em("Psychological Bulletin, 86"), "(2), 420–428."),
           p("van der Linden, W. J. (1982). A latent trait method for determining intrajudge inconsistency in the Angoff and Nedelsky techniques of standard setting. ", em("Journal of Educational Measurement, 19"), "(4), 295–308.")
         )
@@ -404,11 +411,23 @@ server <- function(input, output, session) {
 
   output$ratings_tbl <- tbl_render(function() raw_round(), digits = 2)
 
+  # Item parameters matched to the ratings by item ID (falls back to row
+  # order only when the IDs do not overlap but the counts agree).
   items_aligned <- reactive({
     it <- rv$items
     m <- ratings()
-    if (is.null(it) || nrow(it) != nrow(m)) return(NULL)
-    it
+    if (is.null(it)) return(NULL)
+    idx <- match(rownames(m), as.character(it$Item))
+    if (!anyNA(idx)) return(it[idx, , drop = FALSE])
+    if (nrow(it) == nrow(m) && all(is.na(idx))) return(it)
+    NULL
+  })
+
+  # Number of items on the test, used to convert raw scores to % correct.
+  test_length <- reactive({
+    if (!is.null(rv[[input$round]])) return(nrow(rv[[input$round]]))
+    if (!is.null(rv$items)) return(nrow(rv$items))
+    max(rv$scores$Score, na.rm = TRUE)
   })
 
   ang <- reactive(angoff_summary(ratings()))
@@ -425,7 +444,7 @@ server <- function(input, output, session) {
     icon = icon("arrows-left-right"), color = "purple"))
   output$vb_icc <- renderValueBox({
     a <- agr()
-    valueBox(if (is.null(a)) "–" else fmt(a$icc_average), "Panel reliability ICC(2,k)",
+    valueBox(if (is.null(a)) "–" else fmt(a$icc_average), "ICC(2,k) of mean item ratings",
              icon = icon("handshake"), color = "teal")
   })
   output$vb_impact <- renderValueBox({
@@ -442,10 +461,10 @@ server <- function(input, output, session) {
          xlim = range(c(rc, a$ci), na.rm = TRUE) + c(-1, 1),
          xlab = "Raw cut score", ylab = "", main = "Panelist cut scores")
     axis(2, at = seq_along(rc), labels = names(rc), las = 1)
-    if (!is.na(a$se)) rect(a$cut - 2 * a$se, 0, a$cut + 2 * a$se, length(rc) + 1,
+    if (!is.na(a$se)) rect(a$ci[1], 0, a$ci[2], length(rc) + 1,
                            col = adjustcolor("#605ca8", 0.15), border = NA)
     abline(v = a$cut, lwd = 2, col = "#605ca8")
-    legend("bottomright", c("Panel cut", "±2 SE"), lwd = c(2, 8),
+    legend("bottomright", c("Panel cut", "95% interval"), lwd = c(2, 8),
            col = c("#605ca8", adjustcolor("#605ca8", 0.3)), bty = "n")
   })
 
@@ -454,7 +473,9 @@ server <- function(input, output, session) {
     extra <- NULL
     if (!is.null(it)) {
       th <- theta_for_raw(a$cut, it)
-      if (!is.na(th)) {
+      if (is.na(th)) {
+        extra <- p("The cut is outside the range the test characteristic curve can reach, so it has no θ equivalent.")
+      } else {
         cs <- csem_raw(th, it)
         extra <- tagList(
           p(strong("On the IRT scale:"), sprintf(" θ = %s (inverse test characteristic curve).", fmt(th))),
@@ -470,7 +491,9 @@ server <- function(input, output, session) {
                 fmt(a$cut), a$n_items, fmt(a$cut_pct, 1))),
       p(sprintf("Panelist cuts range from %s to %s (SD %s). The standard error of the cut is SD / √J = %s,",
                 fmt(min(a$rater_cuts)), fmt(max(a$rater_cuts)), fmt(a$sd_raters), fmt(a$se)),
-        sprintf("so a 95%% interval is %s to %s.", fmt(a$ci[1]), fmt(a$ci[2]))),
+        sprintf("so a 95%% interval (t with %d df) is %s to %s.", a$n_raters - 1, fmt(a$ci[1]), fmt(a$ci[2]))),
+      if (isTRUE(a$n_imputed > 0)) p(style = "color:#dd4b39;", sprintf(
+        "%d missing rating(s) were filled with that item's mean across the other panelists. Complete them before reporting.", a$n_imputed)),
       p(sprintf("With the selected rounding rule the applied cut is %s.", fmt(cut_applied(), 0))),
       extra
     )
@@ -501,7 +524,8 @@ server <- function(input, output, session) {
     tagList(
       h4("Intraclass correlations (Shrout & Fleiss, 1979)"),
       p(sprintf("ICC(2,1), single panelist: %s. ICC(2,k), panel average: %s.", fmt(a$icc_single, 3), fmt(a$icc_average, 3))),
-      p("These measure whether panelists agree on the relative difficulty of items for the borderline candidate (two-way random, absolute agreement)."),
+      p("Two-way random, absolute agreement: these reflect both whether panelists rank items alike for the borderline candidate",
+        "and whether some panelists are systematically more lenient or stringent. ICC(2,k) is the reliability of the panel's mean item ratings, not of the cut itself."),
       h4("Generalizability analysis (Brennan & Lockwood, 1980)"),
       tags$table(class = "table table-condensed", style = "width: auto;",
         tags$tr(tags$th("Source"), tags$th("Variance"), tags$th("% of total")),
@@ -509,7 +533,9 @@ server <- function(input, output, session) {
         tags$tr(tags$td("Panelists"), tags$td(fmt(a$var_rater, 4)), tags$td(fmt(100 * a$var_rater / tot, 1))),
         tags$tr(tags$td("Panelist × item, residual"), tags$td(fmt(a$var_resid, 4)), tags$td(fmt(100 * a$var_resid / tot, 1)))
       ),
-      p(sprintf("SE of the cut from these components (items fixed): %s raw points.", fmt(a$se_cut_g))),
+      p(sprintf("With the items fixed (this form), the components give the same SE as SD / √J: %s raw points.", fmt(ang()$se)),
+        sprintf("Treating items as sampled from a domain (Brennan & Lockwood, 1980), the SE is %s raw points;", fmt(a$se_cut_items_random)),
+        "use this if the cut must hold for other forms built to the same blueprint."),
       p("Panelist variance is the part that moves the cut score: a large share means panelists hold different",
         "views of the borderline candidate, which training and discussion should address.")
     )
@@ -533,7 +559,12 @@ server <- function(input, output, session) {
   output$round_tbl <- tbl_render(rounds_tab)
   output$round_plot <- renderPlot({
     validate(need(!is.null(rv$r1) && !is.null(rv$r2), "Load both rounds to compare."))
-    c1 <- colSums(ratings_matrix(rv$r1)); c2 <- colSums(ratings_matrix(rv$r2))
+    pick <- function(d) {
+      keep <- if (!is.null(input$include)) intersect(input$include, names(d)[-1]) else names(d)[-1]
+      if (!length(keep)) keep <- names(d)[-1]
+      colSums(impute_missing(ratings_matrix(d[, c(names(d)[1], keep), drop = FALSE])))
+    }
+    c1 <- pick(rv$r1); c2 <- pick(rv$r2)
     common <- intersect(names(c1), names(c2))
     op <- par(mar = c(4, 4, 2, 1)); on.exit(par(op))
     plot(NA, xlim = c(0.8, 2.2), ylim = range(c(c1, c2)), xaxt = "n",
@@ -547,7 +578,7 @@ server <- function(input, output, session) {
 
   score_hist <- function(cuts = NULL, band = NULL, main = "") {
     s <- rv$scores$Score
-    n_items <- if (!is.null(rv$r2)) nrow(rv$r2) else max(s, na.rm = TRUE)
+    n_items <- test_length()
     op <- par(mar = c(4, 4, 2, 1)); on.exit(par(op))
     hist(s, breaks = seq(-0.5, max(n_items, max(s, na.rm = TRUE)) + 0.5, 1),
          col = "#d2d6de", border = "white", main = main, xlab = "Raw score", ylab = "Examinees")
@@ -562,8 +593,8 @@ server <- function(input, output, session) {
   output$impact_plot <- renderPlot({
     validate(need(!is.null(rv$scores), "Upload examinee scores to see impact."))
     a <- ang()
-    score_hist(c("Applied Angoff cut" = cut_applied() - 0.5),
-               band = a$cut + c(-2, 2) * a$se,
+    score_hist(c("Applied Angoff cut" = pass_line(cut_applied())),
+               band = a$ci,
                main = sprintf("Pass rate at applied cut: %s%%", fmt(impact(rv$scores$Score, cut_applied())["pass_pct"], 1)))
   })
 
@@ -572,18 +603,20 @@ server <- function(input, output, session) {
     x <- suppressWarnings(as.numeric(strsplit(input$bookmarks, "[,; ]+")[[1]]))
     x[!is.na(x)]
   })
+  rp_used <- reactive(if (isTRUE(input$rp_huynh)) huynh_rp(rv$items) else input$rp)
   bm <- reactive({
     validate(need(!is.null(rv$items), "Upload item parameters to use the Bookmark method."),
              need(length(bm_pages()) > 0, "Enter at least one bookmark page."),
-             need(all(input$rp > rv$items$c), "RP must be larger than every item's c-parameter."))
-    bookmark_cut(rv$items, bm_pages(), input$rp, input$bm_rule)
+             need(all(rp_used() > rv$items$c), "RP must be larger than every item's c-parameter."))
+    bookmark_cut(rv$items, bm_pages(), rp_used(), input$bm_rule)
   })
+  rp_label <- reactive(if (isTRUE(input$rp_huynh)) "RP (2+c)/3" else sprintf("RP%.0f", 100 * input$rp))
   output$oib_tbl <- tbl_render(function() bm()$oib, digits = 3, page = 10)
   output$bm_plot <- renderPlot({
     b <- bm()
     op <- par(mar = c(4, 4, 2, 1)); on.exit(par(op))
     plot(b$oib$Page, b$oib$RP_theta, type = "s", lwd = 2, col = "#3c8dbc",
-         xlab = "OIB page", ylab = sprintf("θ at RP = %.2f", input$rp), main = "Ordered item booklet")
+         xlab = "OIB page", ylab = paste("θ at", rp_label()), main = "Ordered item booklet")
     abline(h = b$theta, col = "#dd4b39", lwd = 2)
     rug(pmin(pmax(round(bm_pages()), 1), nrow(b$oib)), col = "#dd4b39", lwd = 2)
   })
@@ -591,7 +624,7 @@ server <- function(input, output, session) {
     b <- bm()
     tagList(
       h4("Result"),
-      p(sprintf("Panel cut: θ = %s (median of panelists), SE = %s.", fmt(b$theta), fmt(b$se_theta))),
+      p(sprintf("Panel cut: θ = %s (median of panelists), SE ≈ %s (1.253 × SD / √J).", fmt(b$theta), fmt(b$se_theta))),
       p(sprintf("Expected raw score at that θ: %s of %d (%s%%).", fmt(b$raw), nrow(rv$items), fmt(100 * b$raw / nrow(rv$items), 1))),
       if (!is.null(rv$scores)) p(sprintf("Pass rate at the applied cut of %s: %s%%.",
                                          fmt(apply_rounding(b$raw, input$rounding), 0),
@@ -602,8 +635,8 @@ server <- function(input, output, session) {
   # ---- Compromise
   scores_pct <- reactive({
     validate(need(!is.null(rv$scores), "Upload examinee scores to use compromise methods."))
-    n_items <- if (!is.null(rv$r2)) nrow(rv$r2) else max(rv$scores$Score, na.rm = TRUE)
-    100 * rv$scores$Score / n_items
+    s <- rv$scores$Score
+    100 * s[!is.na(s)] / test_length()
   })
   hof <- reactive(hofstee_cut(scores_pct(), input$h_kmin, input$h_kmax, input$h_fmin, input$h_fmax))
   output$hofstee_plot <- renderPlot({
@@ -618,18 +651,19 @@ server <- function(input, output, session) {
   })
   output$hofstee_text <- renderUI({
     h <- hof()
-    if (is.null(h)) return(p("Check that the highest values are larger than the lowest values."))
+    if (is.null(h)) return(p("Fill in all four values, with each highest value larger than the lowest."))
     if (is.na(h$cut_pct)) return(p(h$note))
-    n_items <- ang()$n_items
     p(sprintf("Hofstee cut: %s%% correct (%s raw points), fail rate %s%%.",
-              fmt(h$cut_pct, 1), fmt(h$cut_pct * n_items / 100), fmt(h$fail_pct, 1)))
+              fmt(h$cut_pct, 1), fmt(h$cut_pct * test_length() / 100), fmt(h$fail_pct, 1)))
   })
 
   num_list <- function(x) { v <- suppressWarnings(as.numeric(strsplit(x, "[,; ]+")[[1]])); v[!is.na(v)] }
   beuk <- reactive({
     k <- num_list(input$beuk_cuts); pr <- num_list(input$beuk_pass)
     validate(need(length(k) >= 2 && length(k) == length(pr), "Enter the same number (at least 2) of cuts and pass rates."))
-    beuk_cut(scores_pct(), k, pr)
+    r <- beuk_cut(scores_pct(), k, pr)
+    validate(need(!is.null(r), "All panelists gave the same cut and pass rate, so the Beuk line is undefined; their common answer is the standard."))
+    r
   })
   output$beuk_plot <- renderPlot({
     sp <- scores_pct(); b <- beuk()
@@ -637,7 +671,8 @@ server <- function(input, output, session) {
     passc <- sapply(grid, function(k) 100 * mean(sp >= k))
     op <- par(mar = c(4, 4, 1, 1)); on.exit(par(op))
     plot(grid, passc, type = "l", lwd = 2, col = "#3c8dbc", xlab = "Cut (% correct)", ylab = "Pass rate (%)")
-    abline(a = b$mean_pass - b$slope * b$mean_cut, b = b$slope, col = "#dd4b39", lwd = 2)
+    if (is.finite(b$slope)) abline(a = b$mean_pass - b$slope * b$mean_cut, b = b$slope, col = "#dd4b39", lwd = 2)
+    else abline(v = b$mean_cut, col = "#dd4b39", lwd = 2)
     points(num_list(input$beuk_cuts), num_list(input$beuk_pass), pch = 1)
     points(b$mean_cut, b$mean_pass, pch = 4, cex = 1.5, lwd = 2)
     points(b$cut_pct, b$pass_pct, pch = 19, cex = 1.6, col = "#dd4b39")
@@ -645,7 +680,7 @@ server <- function(input, output, session) {
   output$beuk_text <- renderUI({
     b <- beuk()
     p(sprintf("Beuk cut: %s%% correct (%s raw points), pass rate %s%%. Panel means: cut %s%%, pass rate %s%%.",
-              fmt(b$cut_pct, 1), fmt(b$cut_pct * ang()$n_items / 100), fmt(b$pass_pct, 1),
+              fmt(b$cut_pct, 1), fmt(b$cut_pct * test_length() / 100), fmt(b$pass_pct, 1),
               fmt(b$mean_cut, 1), fmt(b$mean_pass, 1)))
   })
 
@@ -658,14 +693,15 @@ server <- function(input, output, session) {
     r
   })
   output$cg_plot <- renderPlot({
-    s <- rv$scores; c0 <- cg()
+    c0 <- cg()
+    s <- rv$scores[!is.na(rv$scores$Score) & rv$scores$Group %in% c("Master", "Nonmaster"), ]
     op <- par(mar = c(4, 4, 1, 1)); on.exit(par(op))
     dm <- density(s$Score[s$Group == "Master"], bw = 1)
     dn <- density(s$Score[s$Group == "Nonmaster"], bw = 1)
     plot(dn, col = "#dd4b39", lwd = 2, main = "", xlab = "Raw score",
          xlim = range(s$Score), ylim = c(0, max(dm$y, dn$y)))
     lines(dm, col = "#00a65a", lwd = 2)
-    abline(v = c0$cut - 0.5, lwd = 2, lty = 2)
+    abline(v = pass_line(c0$cut), lwd = 2, lty = 2)
     legend("topleft", c("Nonmaster", "Master", "Cut"), col = c("#dd4b39", "#00a65a", "black"),
            lwd = 2, lty = c(1, 1, 2), bty = "n")
   })
@@ -674,7 +710,9 @@ server <- function(input, output, session) {
     tagList(
       p(sprintf("Cut minimising weighted misclassification: %s.", fmt(c0$cut, 0))),
       p(sprintf("Nonmasters passing: %s%%. Masters failing: %s%%.", fmt(100 * c0$false_pos, 1), fmt(100 * c0$false_neg, 1))),
-      p(sprintf("Logistic regression (score where P(Master) = .50): %s.", fmt(c0$logit_cut)))
+      p(sprintf("Logistic regression (score where P(Master) = %s, matching the cost weight): %s.",
+                fmt(input$fp_weight / (1 + input$fp_weight)), fmt(c0$logit_cut))),
+      p(em("Counts are used, so this assumes the two groups are in their population proportions."))
     )
   })
   bgc <- reactive({
@@ -684,11 +722,12 @@ server <- function(input, output, session) {
     r
   })
   output$bg_plot <- renderPlot({
-    s <- rv$scores$Score[rv$scores$Group == "Borderline"]
+    b <- bgc()
+    s <- rv$scores$Score[rv$scores$Group %in% "Borderline" & !is.na(rv$scores$Score)]
     op <- par(mar = c(4, 4, 1, 1)); on.exit(par(op))
     hist(s, breaks = seq(min(s) - 0.5, max(s) + 0.5, 1), col = "#f39c12", border = "white",
          main = "", xlab = "Raw score of borderline examinees")
-    abline(v = bgc()$cut, lwd = 2)
+    abline(v = b$cut, lwd = 2)
   })
   output$bg_text <- renderUI({
     b <- bgc()
@@ -698,7 +737,7 @@ server <- function(input, output, session) {
   # ---- Summary
   summary_tab <- reactive({
     rows <- list()
-    n_items <- ang()$n_items
+    n_items <- test_length()
     add <- function(method, raw, se = NA, note = "") {
       if (is.null(raw) || is.na(raw)) return()
       applied <- apply_rounding(raw, input$rounding)
@@ -711,7 +750,7 @@ server <- function(input, output, session) {
     add(sprintf("Modified Angoff (%s)", ifelse(input$round == "r1", "round 1", "round 2")), a$cut, a$se,
         sprintf("%d panelists", a$n_raters))
     b <- tryCatch(bm(), error = function(e) NULL)
-    if (!is.null(b)) add(sprintf("Bookmark (RP%.0f)", 100 * input$rp), b$raw, NA, sprintf("θ = %.2f", b$theta))
+    if (!is.null(b)) add(sprintf("Bookmark (%s)", rp_label()), b$raw, NA, sprintf("θ = %.2f, SE(θ) = %.2f", b$theta, b$se_theta))
     if (!is.null(rv$scores)) {
       h <- tryCatch(hof(), error = function(e) NULL)
       if (!is.null(h) && !is.na(h$cut_pct)) add("Hofstee", h$cut_pct * n_items / 100)
@@ -730,7 +769,7 @@ server <- function(input, output, session) {
   output$summary_plot <- renderPlot({
     validate(need(!is.null(rv$scores), "Upload examinee scores to plot cuts on the score distribution."))
     st <- summary_tab()
-    score_hist(setNames(st$Applied_cut - 0.5, st$Method), main = "Applied cuts (pass at or above)")
+    score_hist(setNames(pass_line(st$Applied_cut), st$Method), main = "Applied cuts (pass at or above)")
   })
   output$dl_summary <- downloadHandler("standard_setting_summary.csv",
     function(f) write.csv(summary_tab(), f, row.names = FALSE))
@@ -751,8 +790,8 @@ server <- function(input, output, session) {
       sprintf("<p>Cut = %s of %d raw points (%s%%), SE = %s, 95%% interval %s to %s, %d panelists. Rounding rule: %s; applied cut = %s.</p>",
               fmt(a$cut), a$n_items, fmt(a$cut_pct, 1), fmt(a$se), fmt(a$ci[1]), fmt(a$ci[2]), a$n_raters,
               input$rounding, fmt(cut_applied(), 0)),
-      if (!is.null(g)) sprintf("<p>ICC(2,1) = %s; ICC(2,k) = %s; G-theory SE of cut = %s.</p>",
-                               fmt(g$icc_single, 3), fmt(g$icc_average, 3), fmt(g$se_cut_g)) else "",
+      if (!is.null(g)) sprintf("<p>ICC(2,1) = %s; ICC(2,k) = %s; SE of cut with items treated as random (Brennan &amp; Lockwood, 1980) = %s.</p>",
+                               fmt(g$icc_single, 3), fmt(g$icc_average, 3), fmt(g$se_cut_items_random)) else "",
       "<h2>All methods</h2>", tbl,
       "<p>Methods and formulas follow Cizek &amp; Bunch (2007) and Hambleton &amp; Pitoniak (2006).</p>",
       "</body></html>")

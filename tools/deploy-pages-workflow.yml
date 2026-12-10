@@ -1,0 +1,48 @@
+# Builds the app with shinylive (runs entirely in the browser via webR)
+# and publishes it to GitHub Pages on every push to main.
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: Install R packages
+        run: Rscript -e 'install.packages(c("shinylive", "shiny", "shinydashboard", "DT"))'
+      - name: Run tests
+        run: Rscript tests/test_standard_setting.R
+      - name: Export with shinylive
+        run: |
+          mkdir -p /tmp/app
+          cp -r app.R R data /tmp/app/
+          Rscript -e 'shinylive::export("/tmp/app", "_site")'
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

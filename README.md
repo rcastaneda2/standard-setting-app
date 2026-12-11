@@ -35,32 +35,6 @@ Tests for the calculations: `Rscript tests/test_standard_setting.R` (checks the 
 
 The live site is the `gh-pages` branch, built with `tools/publish.R` (shinylive export, then push). To automate it instead, copy `tools/deploy-pages-workflow.yml` to `.github/workflows/` (pushing it needs a token with the `workflow` scope: `gh auth refresh -s workflow`) and set Pages to deploy from GitHub Actions.
 
-## What changed from the 2023 version
-
-The 2023 app was an unfinished prototype. Bugs fixed in the rewrite:
-
-* `server.R` overwrote the loaded `ratings` data with a `reactiveVal` that referred to itself, so the table never had data.
-* `c(input$score1, input$score2, ..., input$score10)` used a literal `...`, which errors; the add-panelist form had three hard-coded inputs for a 30-item test. It now builds one input per item.
-* `ratings()[[name]] <- x` cannot assign into a `reactiveVal`.
-* The dark-mode code used `toggleSwitch`, which does not exist, wrote to `session$darkmode`, which is read-only, and built style tags that were never rendered.
-* Data were read with a Windows-only path (`data\\rater_data.rds`); dependencies on `dplyr`, `shinyjs` and `shinyWidgets` were loaded but unused.
-
-## Independent review (December 2026)
-
-Three separate AI reviewers (Claude Sonnet, Haiku and Opus) checked every formula and citation. They found no errors in the core formulas (Angoff cut and SE, ICC, variance components, 3PL/TCC/CSEM, RP location, Hofstee and Beuk geometry, contrasting and borderline groups). Fixed after the review:
-
-* Missing ratings were counted as 0; they are now filled with the item mean and flagged.
-* The 0–1 vs 0–100 scale is now detected per panelist.
-* "Nearest" rounding used R's round-half-to-even; it now rounds halves up.
-* Cut lines on histograms were misplaced for non-integer cuts with "No rounding".
-* The 95% interval now uses t with J − 1 df, and the plotted band matches it.
-* The "G-theory SE" was algebraically identical to SD/√J; it is replaced by the items-random SE.
-* Bookmark SE now uses the median factor (1.253); optional Huynh (2 + c)/3 RP for the 3PL; clearer bookmark-placement instruction.
-* Logistic contrasting-groups cut now matches the cost weight (P = w/(1 + w)).
-* Hofstee now interpolates the crossing and handles blank inputs; Beuk handles full panel agreement.
-* Item parameters are matched to ratings by item ID; one-panelist and missing-score crashes fixed.
-* Wording: what ICC(2,k) measures, and the van der Linden (1982) attribution.
-
 ## Recommendations from the standard-setting literature
 
 What the app now does, and what to do in the process around it.

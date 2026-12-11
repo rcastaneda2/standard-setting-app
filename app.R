@@ -1,4 +1,4 @@
-# Standard Setting Studio
+# Standard Setting
 # A shinydashboard app for computing and evaluating cut scores.
 # Methods: modified Angoff, Bookmark, Hofstee, Beuk, contrasting groups,
 # borderline group. Computations live in R/standard_setting.R.
@@ -36,7 +36,7 @@ fmt <- function(x, d = 2) ifelse(is.na(x), "–", formatC(x, format = "f", digit
 
 # ---- UI ---------------------------------------------------------------------
 
-header <- dashboardHeader(title = "Standard Setting Studio", titleWidth = 260)
+header <- dashboardHeader(title = "Standard Setting", titleWidth = 260)
 
 sidebar <- dashboardSidebar(
   width = 260,
@@ -331,7 +331,7 @@ body <- dashboardBody(
   )
 )
 
-ui <- dashboardPage(header, sidebar, body, skin = "blue", title = "Standard Setting Studio")
+ui <- dashboardPage(header, sidebar, body, skin = "blue", title = "Standard Setting")
 
 # ---- Server -----------------------------------------------------------------
 

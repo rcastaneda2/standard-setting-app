@@ -61,7 +61,35 @@ sidebar <- dashboardSidebar(
   )
 )
 
+# Download links under shinylive (static site): see the comment in the script.
+shinylive_download_fix <- tags$script(HTML(r"---(
+// Shinylive: browser-initiated downloads bypass the in-browser server, so fetch the file
+// from the page (which the service worker does serve) and save it as a blob.
+(function () {
+  if (!/\/app_[^/]+\//.test(window.location.pathname)) return;
+  document.addEventListener("click", async function (e) {
+    var a = e.target.closest && e.target.closest("a.shiny-download-link");
+    if (!a || !a.getAttribute("href") || a.classList.contains("disabled")) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    try {
+      var r = await fetch(a.href);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      var cd = r.headers.get("content-disposition") || "";
+      var m = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(cd);
+      var name = m ? decodeURIComponent(m[1] || m[2]) : (a.id || "download");
+      var url = URL.createObjectURL(await r.blob());
+      var tmp = document.createElement("a");
+      tmp.href = url; tmp.download = name; document.body.appendChild(tmp); tmp.click(); tmp.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    } catch (err) {
+      alert("Download failed: " + err.message);
+    }
+  }, true);
+})();
+)---"))
+
 body <- dashboardBody(
+  tags$head(shinylive_download_fix),
   tags$head(tags$style(HTML("
     .content-wrapper { background-color: #f4f6f9; }
     .small-box h3 { font-size: 30px; }

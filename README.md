@@ -1,4 +1,4 @@
-# Standard Setting Studio
+# Standard Setting
 
 A [shinydashboard](https://rstudio.github.io/shinydashboard/) app for computing and evaluating cut scores on tests. It runs as an ordinary Shiny app or entirely in the browser with [shinylive](https://posit-dev.github.io/r-shinylive/) (no server needed).
 

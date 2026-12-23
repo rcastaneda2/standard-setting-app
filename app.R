@@ -7,6 +7,7 @@ library(shiny)
 library(shinydashboard)
 
 if (!exists("angoff_summary")) source("R/standard_setting.R", local = TRUE)
+if (!exists("several_ui")) source("R/several_cuts.R", local = TRUE)
 
 HAS_DT <- requireNamespace("DT", quietly = TRUE)
 
@@ -48,11 +49,12 @@ sidebar <- dashboardSidebar(
     menuItem("Bookmark", tabName = "bookmark", icon = icon("bookmark")),
     menuItem("Compromise (Hofstee/Beuk)", tabName = "compromise", icon = icon("scale-balanced")),
     menuItem("Examinee-centred", tabName = "examinee", icon = icon("user-check")),
+    menuItem("One or several cuts", tabName = "several", icon = icon("layer-group")),
     menuItem("Summary & report", tabName = "summary", icon = icon("file-lines")),
     menuItem("References", tabName = "refs", icon = icon("book"))
   ),
   hr(),
-  div(style = "padding: 0 15px;",
+  conditionalPanel("input.tabs != 'several'", style = "padding: 0 15px;",
       selectInput("round", "Angoff round to analyse", c("Round 2" = "r2", "Round 1" = "r1")),
       selectInput("rounding", "Rounding of raw cut",
                   c("Round up (conservative)" = "up", "Nearest integer" = "nearest",
@@ -110,6 +112,7 @@ body <- dashboardBody(
             tags$li(strong("Bookmark:"), " ordered item booklet from IRT parameters and the cut implied by panelists' bookmarks."),
             tags$li(strong("Compromise:"), " Hofstee and Beuk cuts that balance an absolute standard against acceptable failure rates."),
             tags$li(strong("Examinee-centred:"), " contrasting-groups and borderline-group cuts from judged examinees."),
+            tags$li(strong("One or several cuts:"), " set several performance levels from one panel, with the precision of the distance between cuts and a check on their order."),
             tags$li(strong("Summary:"), " all cuts side by side with impact, and a downloadable report.")
           ),
           p(em("The demo data are synthetic and exist only to illustrate the methods."))
@@ -287,6 +290,9 @@ body <- dashboardBody(
       )
     ),
 
+    # ---- One or several cuts -------------------------------------------------
+    tabItem("several", several_ui("several")),
+
     # ---- Summary -------------------------------------------------------------
     tabItem("summary",
       fluidRow(
@@ -347,6 +353,7 @@ server <- function(input, output, session) {
     rv$msg <- "Demo data loaded (synthetic: 30 items, 8 panelists, 2 rounds, 2,000 examinees)."
   }
   load_demo()
+  several_server("several")
   observeEvent(input$load_demo, load_demo())
 
   read_up <- function(f) {

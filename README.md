@@ -10,7 +10,8 @@ A [shinydashboard](https://rstudio.github.io/shinydashboard/) app for computing 
 | Bookmark | Bookmark / ordered item booklet (Lewis, Mitzel & Green, 1996; Mitzel et al., 2001) | Booklet ordered by RP location (RP67 by default, optional (2 + c)/3 for the 3PL per Huynh, 2006), panel cut θ with SE, expected raw score, impact |
 | Compromise | Hofstee (1983), Beuk (1984) | Compromise cut and the failure or pass rate it implies |
 | Examinee-centred | Contrasting groups, borderline group (Livingston & Zieky, 1982) | Misclassification-minimising cut (with adjustable cost of false passes), logistic P = .50 cut, borderline median |
-| Summary | All of the above | Side-by-side table, cuts on the score distribution, CSV and HTML report downloads |
+| One or several cuts | Angoff (modified, yes/no, extended), Bookmark, Hofstee, Beuk, contrasting groups | One or several ordered cuts from one panel, the precision of the distance between them, reversed judgments, panel diagnostics, impact by level |
+| Summary | All single-cut methods | Side-by-side table, cuts on the score distribution, CSV and HTML report downloads |
 
 Demo data in `data/` are **synthetic** (see `data-raw/make_sample_data.R`).
 
@@ -29,7 +30,9 @@ install.packages(c("shiny", "shinydashboard", "DT"))
 shiny::runApp()
 ```
 
-Tests for the calculations: `Rscript tests/test_standard_setting.R` (checks the ICC against Shrout & Fleiss, 1979, Table 2, among others).
+Tests: `Rscript tests/test_standard_setting.R` for the single-cut calculations and `Rscript tests/test_several_cuts.R` for the "One or several cuts" page.
+
+That page uses the calculations of the [standardsetting](https://github.com/rcastaneda2/standardsetting) package. They are copied into `R/engine` by `tools/sync_engine.R`, so that the app also runs in the browser. Change the package, not the copy.
 
 ## Publish
 
@@ -45,7 +48,7 @@ What the app now does, and what to do in the process around it.
 4. **State the rounding rule in advance.** Rounding up, down or to the nearest point changes the pass rate; pick a rule and document it.
 5. **Triangulate.** Compare test-centred (Angoff, Bookmark), compromise (Hofstee, Beuk) and examinee-centred methods. Disagreement between methods is itself evidence about the standard (Hambleton & Pitoniak, 2006).
 6. **Collect validity evidence for the whole process** (Kane, 1994; AERA, APA & NCME, 2014, Standards 5.21–5.23): procedural (panel selection, training, performance level descriptors, panelist evaluation surveys), internal (SE, agreement, consistency across rounds) and external (agreement with other methods or criteria).
-7. **Possible next additions:** Ebel and Nedelsky ratings, the Yes/No variant of Angoff (Impara & Plake, 1997), multiple cut scores (several performance levels), and a panelist evaluation survey page.
+7. **Possible next additions:** Ebel and Nedelsky ratings, and a panelist evaluation survey page.
 
 ## References
 

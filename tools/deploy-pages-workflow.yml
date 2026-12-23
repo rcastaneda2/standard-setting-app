@@ -27,7 +27,9 @@ jobs:
       - name: Install R packages
         run: Rscript -e 'install.packages(c("shinylive", "shiny", "shinydashboard", "DT"))'
       - name: Run tests
-        run: Rscript tests/test_standard_setting.R
+        run: |
+          Rscript tests/test_standard_setting.R
+          Rscript tests/test_several_cuts.R
       - name: Export with shinylive
         run: |
           mkdir -p /tmp/app

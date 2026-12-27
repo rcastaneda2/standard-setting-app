@@ -25,14 +25,13 @@ jobs:
         with:
           use-public-rspm: true
       - name: Install R packages
-        run: Rscript -e 'install.packages(c("shinylive", "shiny", "shinydashboard", "DT"))'
+        run: Rscript -e 'install.packages(c("shinylive", "shiny", "shinydashboard", "DT", "remotes")); remotes::install_github("rcastaneda2/standardsetting")'
       - name: Run tests
-        run: Rscript tests/test_standard_setting.R
-      - name: Export with shinylive
         run: |
-          mkdir -p /tmp/app
-          cp -r app.R R data /tmp/app/
-          Rscript -e 'shinylive::export("/tmp/app", "_site")'
+          Rscript tests/test_single.R
+          Rscript tests/test_multiple.R
+      - name: Export with shinylive
+        run: Rscript tools/publish.R _site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

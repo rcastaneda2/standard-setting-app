@@ -103,6 +103,46 @@ parse_table <- function(text, cols = NULL) {
   d
 }
 
+# ---- Demo data --------------------------------------------------------------
+
+# What the single-cut method pages start with.
+demo_single <- list(bookmarks = c(18, 19, 20, 17, 21, 19, 18, 20),
+                    hofstee = c(min_cut = 55, max_cut = 80, min_fail = 10, max_fail = 50),
+                    beuk_cuts = c(70, 65, 72, 68, 75, 66, 70, 73), beuk_pass = c(40, 50, 35, 45, 30, 55, 40, 35))
+commas <- function(x) paste(x, collapse = ", ")
+
+# Zip files without an outside program, which Windows and the browser lack.
+# gzfile() does the compression and the checksum; a zip file wraps the same
+# compressed bytes in different headers.
+write_zip <- function(zipfile, files, names = basename(files)) {
+  int <- function(x, size) writeBin(as.integer(x), raw(), size = size, endian = "little")
+  body <- index <- raw()
+  for (i in seq_along(files)) {
+    data <- readBin(files[i], "raw", file.size(files[i]))
+    gz <- tempfile(); con <- gzfile(gz, "wb"); writeBin(data, con); close(con)
+    z <- readBin(gz, "raw", file.size(gz)); unlink(gz)
+    n <- length(z); packed <- z[11:(n - 8)]   # 10 header bytes; checksum and size at the end
+    name <- charToRaw(names[i])
+    # Version, flags, deflate, time, date (1 January 1980), checksum, sizes, name length
+    info <- c(int(c(20, 0, 8, 0, 33), 2), z[(n - 7):(n - 4)], int(c(length(packed), length(data)), 4), int(c(length(name), 0), 2))
+    index <- c(index, charToRaw("PK"), as.raw(1:2), int(20, 2), info, int(c(0, 0, 0), 2), int(c(0, length(body)), 4), name)
+    body <- c(body, charToRaw("PK"), as.raw(3:4), info, name, packed)
+  }
+  end <- c(charToRaw("PK"), as.raw(5:6), int(c(0, 0, length(files), length(files)), 2), int(c(length(index), length(body)), 4), int(0, 2))
+  writeBin(c(body, index, end), zipfile)
+}
+
+# Every demo file of one mode: the uploads, and the inputs typed on the
+# method pages. `typed` is a named list of data frames or CSV text.
+demo_download <- function(zipname, uploads, typed) downloadHandler(zipname, contentType = "application/zip", content = function(f) {
+  dir <- tempfile(); dir.create(dir); on.exit(unlink(dir, recursive = TRUE))
+  paths <- file.path(dir, paste0(names(typed), ".csv"))
+  for (i in seq_along(typed)) {
+    if (is.data.frame(typed[[i]])) utils::write.csv(typed[[i]], paths[i], row.names = FALSE) else writeLines(typed[[i]], paths[i])
+  }
+  write_zip(f, c(file.path("data", uploads), paths))
+})
+
 # ---- Report -----------------------------------------------------------------
 esc <- function(x) as.character(htmltools::htmlEscape(x))
 html_table <- function(d, digits = 2) {

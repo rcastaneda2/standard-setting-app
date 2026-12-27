@@ -21,7 +21,7 @@ Every cut score, standard error and diagnostic comes from the [standardsetting](
 
 ## Your data
 
-Demo data in `data/` are **synthetic** (see `data-raw/`). Upload CSVs on the **Data** page, where templates can be downloaded. Item parameters and examinee scores are optional.
+Demo data in `data/` are **synthetic** (see `data-raw/`). Upload CSVs on the **Data** page, where you can also download templates and the full demo data as a ZIP file. Item parameters and examinee scores are optional.
 
 **Single cut score**
 

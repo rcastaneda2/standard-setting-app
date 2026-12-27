@@ -31,6 +31,9 @@ testServer(multiple_server, args = list(level_text = text, rounding = reactive("
   ok(TRUE, "every plot and table draws")
   html <- paste(readLines(output$dl_report, encoding = "UTF-8"), collapse = "")
   ok(all(vapply(c("Multiple cut scores", "Four levels", "Distance between", "Proficient"), grepl, NA, html, fixed = TRUE)), "report states the design, reason and distances")
+  dir <- tempfile(); unzip(output$dl_demo, exdir = dir); demo <- function(f) file.path(dir, paste0("multiple_", f, ".csv"))
+  ok(length(list.files(dir)) == 6 && identical(ratings_by_round(read.csv(demo("angoff"))), rv$ratings) &&
+       identical(readLines(demo("beuk")), strsplit(demo_beuk, "\n")[[1]]), "demo data download is complete and reads back")
   session$setInputs(round = "1")
   ok(!near(ang()$cuts$estimate, coef(truth)), "round 1 can be analysed")
   session$setInputs(round = "2", include = c("P01", "P02", "P03"))

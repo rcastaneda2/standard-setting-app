@@ -28,6 +28,9 @@ testServer(shinyAppDir("."), {
   ok(nrow(rounds_tab()) == 2, "two rounds compared")
   html <- paste(readLines(output$dl_report, encoding = "UTF-8"), collapse = "")
   ok(grepl("One &lt;pass/fail&gt; decision", html) && grepl("Single cut score", html), "report states the design and reason")
+  dir <- tempfile(); unzip(output$dl_demo, exdir = dir)
+  ok(length(list.files(dir)) == 7 && identical(read.csv(file.path(dir, "angoff_round2.csv")), rv$r2) &&
+       near(read.csv(file.path(dir, "bookmarks.csv"))$page, bm_pages()), "demo data download is complete and reads back")
   invisible(lapply(c("angoff_rater_plot", "angoff_item_plot", "round_plot", "impact_plot", "bm_plot", "hofstee_plot", "beuk_plot", "cg_plot", "bg_plot", "summary_plot"), function(o) output[[o]]))
   invisible(list(output$angoff_text, output$agreement_text, output$bm_text, output$hofstee_text, output$beuk_text, output$cg_text, output$bg_text,
                  output$item_tbl, output$rater_tbl, output$round_tbl, output$oib_tbl, output$summary_tbl))

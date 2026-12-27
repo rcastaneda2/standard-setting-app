@@ -40,6 +40,7 @@ multiple_tabs <- function(id) {
     tabItem("m_data",
       fluidRow(box(width = 12, status = "primary",
         actionButton(ns("load_demo"), "Load demo data", icon = icon("database"), class = "btn-primary"),
+        downloadButton(ns("dl_demo"), "Download demo data (ZIP)"),
         span(style = "margin-left: 12px;", textOutput(ns("status"), inline = TRUE)))),
       fluidRow(
         panel(6, "Angoff ratings",
@@ -153,6 +154,8 @@ multiple_server <- function(id, level_text, rounding, missing, why) moduleServer
   load_demo()
   observeEvent(input$load_demo, load_demo())
   output$status <- renderText(rv$msg)
+  output$dl_demo <- demo_download("demo_data_multiple_cuts.zip", c("multiple_angoff.csv", "multiple_items.csv", "multiple_scores.csv"),
+                                  list(multiple_bookmarks = demo_bookmarks, multiple_hofstee = demo_hofstee, multiple_beuk = demo_beuk))
 
   upload <- function(name, what, store) observeEvent(input[[name]], tryCatch({
     store(utils::read.csv(input[[name]]$datapath, stringsAsFactors = FALSE, check.names = FALSE))

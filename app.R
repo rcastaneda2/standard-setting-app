@@ -34,7 +34,7 @@ sidebar <- dashboardSidebar(
     list(menuItem("References", tabName = "refs", icon = icon("book")))
   )),
   div(class = "mode-none-only", style = "padding: 15px; white-space: normal;",
-      "Choose a single or multiple cut scores on Start here to see the methods."),
+      "Choose single or multiple cut scores on Start here to see the methods."),
   div(class = "mode-any-only", style = "padding: 0 15px; white-space: normal;",
       hr(),
       div(class = "mode-single-only", selectInput("round", "Angoff round to analyse", c("Round 2" = "r2", "Round 1" = "r1"))),
@@ -166,6 +166,7 @@ body <- dashboardBody(
       fluidRow(
         box(width = 12, status = "primary",
           actionButton("load_demo", "Load demo data", icon = icon("database"), class = "btn-primary"),
+          downloadButton("dl_demo", "Download demo data (ZIP)"),
           span(style = "margin-left: 12px;", textOutput("data_status", inline = TRUE))
         )
       ),
@@ -261,7 +262,7 @@ body <- dashboardBody(
           sliderInput("rp", "Response probability (RP)", 0.5, 0.8, 0.67, 0.01),
           helpText("RP67 is the most common choice. Changing RP changes the booklet order and the cut."),
           checkboxInput("rp_huynh", "Adjust RP for guessing: (2 + c) / 3 per item (Huynh, 2006)", FALSE),
-          textInput("bookmarks", "Panelists' bookmark pages (comma-separated)", "18, 19, 20, 17, 21, 19, 18, 20"),
+          textInput("bookmarks", "Panelists' bookmark pages (comma-separated)", commas(demo_single$bookmarks)),
           helpText("Enter the LAST page the borderline candidate masters (answers correctly with probability RP).",
                    "If panelists were told to bookmark the first page NOT mastered, subtract 1 from each page."),
           radioButtons("bm_rule", "Panelist cut location",
@@ -282,18 +283,18 @@ body <- dashboardBody(
         box(width = 6, title = "Hofstee (1983)", status = "primary", solidHeader = TRUE,
           p("Panel means of each panelist's answers to four questions."),
           fluidRow(
-            column(6, numericInput("h_kmin", "Lowest acceptable cut (% correct)", 55, 0, 100),
-                      numericInput("h_fmin", "Lowest acceptable fail rate (%)", 10, 0, 100)),
-            column(6, numericInput("h_kmax", "Highest acceptable cut (% correct)", 80, 0, 100),
-                      numericInput("h_fmax", "Highest acceptable fail rate (%)", 50, 0, 100))
+            column(6, numericInput("h_kmin", "Lowest acceptable cut (% correct)", demo_single$hofstee[["min_cut"]], 0, 100),
+                      numericInput("h_fmin", "Lowest acceptable fail rate (%)", demo_single$hofstee[["min_fail"]], 0, 100)),
+            column(6, numericInput("h_kmax", "Highest acceptable cut (% correct)", demo_single$hofstee[["max_cut"]], 0, 100),
+                      numericInput("h_fmax", "Highest acceptable fail rate (%)", demo_single$hofstee[["max_fail"]], 0, 100))
           ),
           plotOutput("hofstee_plot", height = 320),
           uiOutput("hofstee_text")
         ),
         box(width = 6, title = "Beuk (1984)", status = "primary", solidHeader = TRUE,
           p("Each panelist gives a cut (% correct) and the pass rate they expect. Comma-separated, same order."),
-          textInput("beuk_cuts", "Panelist cuts (% correct)", "70, 65, 72, 68, 75, 66, 70, 73"),
-          textInput("beuk_pass", "Expected pass rates (%)", "40, 50, 35, 45, 30, 55, 40, 35"),
+          textInput("beuk_cuts", "Panelist cuts (% correct)", commas(demo_single$beuk_cuts)),
+          textInput("beuk_pass", "Expected pass rates (%)", commas(demo_single$beuk_pass)),
           plotOutput("beuk_plot", height = 320),
           uiOutput("beuk_text")
         )
@@ -412,6 +413,12 @@ server <- function(input, output, session) {
     rv$scores <- d; rv$msg <- "Examinee scores uploaded."
   })
   output$data_status <- renderText(rv$msg)
+
+  output$dl_demo <- demo_download("demo_data_single_cut.zip",
+    c("angoff_round1.csv", "angoff_round2.csv", "item_parameters.csv", "examinee_scores.csv"),
+    list(bookmarks = data.frame(panelist = names(read_demo("angoff_round2.csv"))[-1], page = demo_single$bookmarks),
+         hofstee = as.data.frame(as.list(demo_single$hofstee)),
+         beuk = data.frame(cut_percent_correct = demo_single$beuk_cuts, pass_rate = demo_single$beuk_pass)))
 
   # Templates
   output$tpl_angoff <- downloadHandler("angoff_template.csv", function(f)

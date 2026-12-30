@@ -31,7 +31,8 @@ sidebar <- dashboardSidebar(
       menuItem("Examinee-centred", tabName = "examinee", icon = icon("user-check")),
       menuItem("Summary & report", tabName = "summary", icon = icon("file-lines")))),
     only("multiple", multiple_menu()),
-    list(menuItem("References", tabName = "refs", icon = icon("book")))
+    list(menuItem("References", tabName = "refs", icon = icon("book")),
+         menuItem("About me", tabName = "about", icon = icon("user")))
   )),
   div(class = "mode-none-only", style = "padding: 15px; white-space: normal;",
       "Choose single or multiple cut scores on Start here to see the methods."),
@@ -91,6 +92,11 @@ body <- dashboardBody(
     #mode .radio label { display: block; height: 100%; padding: 15px 15px 15px 40px; }
     #mode .radio:has(input:checked) { border-color: #3c8dbc; background: #eef6fb; }
     .btn-primary, .btn-primary:hover, .btn-primary:focus { color: #fff; }
+    .byline { margin: 0 0 15px; font-size: 15px; }
+    .about { display: flex; flex-wrap: wrap; gap: 25px; align-items: center; }
+    .about img { width: 200px; height: 200px; border-radius: 50%; }
+    .about div { flex: 1 1 300px; font-size: 15px; }
+    .about h3 { margin-top: 0; }
     #mode h4 { margin-top: 0; font-weight: 600; }
   ")),
   tags$script(HTML("
@@ -101,6 +107,7 @@ body <- dashboardBody(
   do.call(tabItems, c(multiple_tabs("multiple"), list(
     # ---- Start ---------------------------------------------------------------
     tabItem("start",
+      p(class = "byline", "Created by ", strong("Ruben Castaneda", .noWS = "outside"), ", psychometrician. ", actionLink("about_link", "About me")),
       fluidRow(
         box(width = 12, title = "How many cut scores do you need?", status = "primary", solidHeader = TRUE,
           p("Standard setting turns expert judgement into cut scores on a test. Your choice here decides the pages and settings in the sidebar.",
@@ -359,6 +366,23 @@ body <- dashboardBody(
           p("van der Linden, W. J. (1982). A latent trait method for determining intrajudge inconsistency in the Angoff and Nedelsky techniques of standard setting. ", em("Journal of Educational Measurement, 19"), "(4), 295–308.")
         )
       )
+    ),
+
+    # ---- About ---------------------------------------------------------------
+    # Links open in a new tab: the published app runs inside a frame.
+    tabItem("about",
+      box(width = 12, title = "About me", status = "primary", solidHeader = TRUE,
+        div(class = "about",
+          img(src = "ruben-castaneda.jpg", alt = "Ruben Castaneda", width = 200, height = 200),
+          div(
+            h3("Ruben Castaneda"),
+            p("I’m a psychometrician working on large-scale testing, focused on data pipelines, processes and automated test assembly. I also build open software for other psychometricians, including this app and the ",
+              a("standardsetting", href = "https://github.com/rcastaneda2/standardsetting", target = "_blank", rel = "noopener"), " R package behind it."),
+            p("I have a Ph.D. in Quantitative Psychology from the University of California, Merced."),
+            a("Visit rubencastaneda.net", href = "https://rubencastaneda.net/", target = "_blank", rel = "noopener", class = "btn btn-primary")
+          )
+        )
+      )
     )
   )))
 )
@@ -380,6 +404,7 @@ server <- function(input, output, session) {
   }
   load_demo()
   observeEvent(input$mode, session$sendCustomMessage("mode", input$mode))
+  observeEvent(input$about_link, updateTabItems(session, "tabs", "about"))
   observeEvent(input$go, updateTabItems(session, "tabs", if (input$mode == "multiple") "m_data" else "data"))
   multiple_server("multiple", debounce(reactive(input$level_names), 600), reactive(input$rounding), reactive(input$missing), reactive(input$why))
   observeEvent(input$load_demo, load_demo())
